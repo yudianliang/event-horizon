@@ -1,0 +1,1448 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="description" content="100% 纯代码实时渲染的广义相对论黑洞奇观：史瓦西引力透镜、体积湍流吸积盘、两极相对论喷流与宇宙交响。" />
+  <meta property="og:title" content="视界奇点 · 卡冈图雅与星海创世" />
+  <meta property="og:description" content="零图片零素材，纯 WebGL2 着色器与 Web Audio 实时渲染的史诗级黑洞宇宙奇观，支持自由环绕与引力波脉冲。" />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#020308" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2304060d'/%3E%3Cellipse cx='32' cy='32' rx='26' ry='8' fill='none' stroke='%23f5b971' stroke-width='3' transform='rotate(-14 32 32)'/%3E%3Ccircle cx='32' cy='32' r='13' fill='%23000' stroke='%23ffe4b5' stroke-width='2.2'/%3E%3C/svg%3E" />
+  <title>视界奇点 · 卡冈图雅与星海创世</title>
+  <style>
+    :root {
+      --accent: #f5b971;
+      --accent-soft: rgba(245, 185, 113, 0.22);
+      --text-main: rgba(245, 247, 255, 0.94);
+      --text-dim: rgba(200, 212, 232, 0.62);
+      --glass-bg: rgba(8, 11, 18, 0.46);
+      --glass-border: rgba(255, 255, 255, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #020308;
+      color: var(--text-main);
+      font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    }
+
+    #gl-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #gl-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* 电影宽银幕黑边（可选氛围） */
+    .cinema-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      height: 4.5vh;
+      background: linear-gradient(to bottom, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0));
+      pointer-events: none;
+      z-index: 5;
+      transition: opacity 0.8s ease;
+    }
+    .cinema-bar.bottom {
+      top: auto;
+      bottom: 0;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0));
+    }
+
+    /* HUD 总容器 */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      transition: opacity 0.6s ease;
+    }
+    #hud.hidden {
+      opacity: 0;
+    }
+    #hud.hidden * {
+      pointer-events: none !important;
+    }
+
+    /* 左上角标题与史诗编号 */
+    .title-block {
+      position: absolute;
+      top: 28px;
+      left: 34px;
+      max-width: 440px;
+    }
+    .eyebrow {
+      font-size: 11px;
+      letter-spacing: 0.36em;
+      text-transform: uppercase;
+      color: var(--accent);
+      opacity: 0.9;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .eyebrow::before {
+      content: "";
+      width: 24px;
+      height: 1px;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+    .main-title {
+      font-size: clamp(24px, 3vw, 38px);
+      font-weight: 300;
+      letter-spacing: 0.22em;
+      line-height: 1.25;
+      text-shadow: 0 2px 24px rgba(0, 0, 0, 0.92), 0 0 28px rgba(255, 200, 130, 0.28);
+    }
+    .subtitle {
+      margin-top: 8px;
+      font-size: 12.5px;
+      letter-spacing: 0.14em;
+      color: var(--text-dim);
+      line-height: 1.6;
+      text-shadow: 0 1px 12px rgba(0, 0, 0, 0.95);
+    }
+
+    /* 右上角实时相对论遥测 */
+    .telemetry {
+      position: absolute;
+      top: 28px;
+      right: 34px;
+      display: grid;
+      grid-template-columns: repeat(2, auto);
+      gap: 10px 24px;
+      padding: 14px 18px;
+      border-radius: 12px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      font-variant-numeric: tabular-nums;
+    }
+    .metric {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+    }
+    .metric-label {
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      color: var(--text-dim);
+      margin-bottom: 3px;
+    }
+    .metric-val {
+      font-size: 15px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      color: var(--text-main);
+    }
+    .metric-val.highlight {
+      color: var(--accent);
+      text-shadow: 0 0 12px var(--accent-soft);
+    }
+
+    /* 中央底部电影旁白 */
+    .quote-bar {
+      position: absolute;
+      left: 50%;
+      bottom: 92px;
+      transform: translateX(-50%);
+      text-align: center;
+      width: min(86vw, 720px);
+      pointer-events: none;
+    }
+    .quote-text {
+      font-size: clamp(13px, 1.35vw, 17px);
+      font-weight: 300;
+      letter-spacing: 0.24em;
+      color: rgba(242, 245, 255, 0.84);
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.95);
+      transition: opacity 1.1s ease, transform 1.1s ease;
+    }
+    .quote-text.fade {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+
+    /* 底部控制坞 */
+    .dock {
+      position: absolute;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      pointer-events: auto;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: 94vw;
+    }
+
+    .dock-sep {
+      width: 1px;
+      height: 18px;
+      background: rgba(255, 255, 255, 0.14);
+      margin: 0 2px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-main);
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      padding: 7px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.22s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      font-family: inherit;
+    }
+    .btn:hover {
+      background: rgba(255, 255, 255, 0.13);
+      border-color: rgba(255, 255, 255, 0.22);
+      transform: translateY(-1px);
+    }
+    .btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #fff;
+      box-shadow: 0 0 16px var(--accent-soft);
+    }
+    .btn.pulse-btn {
+      background: linear-gradient(135deg, rgba(245, 185, 113, 0.28), rgba(255, 118, 72, 0.26));
+      border-color: rgba(245, 185, 113, 0.55);
+    }
+    .btn.pulse-btn:hover {
+      background: linear-gradient(135deg, rgba(245, 185, 113, 0.45), rgba(255, 118, 72, 0.45));
+      box-shadow: 0 0 22px rgba(245, 185, 113, 0.4);
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* 右下角快捷键提示 */
+    .hints {
+      position: absolute;
+      right: 28px;
+      bottom: 28px;
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      color: var(--text-dim);
+      text-align: right;
+      line-height: 1.7;
+    }
+    .hints kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      margin: 0 2px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      font-family: inherit;
+      font-size: 10px;
+      color: var(--text-main);
+    }
+
+    /* 隐藏 HUD 后的微弱恢复提示 */
+    #restore-tip {
+      position: fixed;
+      bottom: 16px;
+      right: 22px;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      color: rgba(255, 255, 255, 0.35);
+      z-index: 12;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.4s ease;
+    }
+    #restore-tip.show {
+      opacity: 1;
+    }
+
+    /* 轻量 Toast 提示 */
+    #toast {
+      position: fixed;
+      top: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      padding: 10px 20px;
+      border-radius: 999px;
+      background: rgba(12, 16, 28, 0.85);
+      border: 1px solid var(--accent);
+      color: #fff;
+      font-size: 12.5px;
+      letter-spacing: 0.08em;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      z-index: 50;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      white-space: nowrap;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* 错误回退层 */
+    #error-overlay {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: #05070d;
+      z-index: 100;
+      padding: 32px;
+      text-align: center;
+    }
+    #error-overlay.show {
+      display: flex;
+    }
+    .error-card {
+      max-width: 540px;
+      padding: 28px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 100, 100, 0.35);
+    }
+    .error-card h2 {
+      font-weight: 400;
+      margin-bottom: 12px;
+      color: #ff9c8a;
+    }
+    .error-card pre {
+      text-align: left;
+      font-size: 12px;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      word-break: break-all;
+      margin-top: 12px;
+    }
+
+    @media (max-width: 900px) {
+      .hints { display: none; }
+      .telemetry { top: 14px; right: 14px; padding: 9px 11px; gap: 6px 12px; }
+      .metric-val { font-size: 13px; }
+      .title-block { top: 14px; left: 16px; max-width: 52vw; }
+      .eyebrow { font-size: 9.5px; letter-spacing: 0.2em; }
+      .subtitle { display: none; }
+      .quote-bar { bottom: 128px; }
+      .dock { padding: 7px 9px; gap: 6px; bottom: 16px; }
+      .btn { padding: 6px 10px; font-size: 11px; }
+      .dock-sep { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gl-canvas"></canvas>
+  <div class="cinema-bar top"></div>
+  <div class="cinema-bar bottom"></div>
+
+  <div id="hud">
+    <div class="title-block">
+      <div class="eyebrow">广义相对论实时光线步进 · 纯代码渲染</div>
+      <h1 class="main-title">视界奇点</h1>
+      <p class="subtitle">史瓦西测地线引力透镜 · 体积湍流吸积盘 · 相对论两极喷流 · 程序化宇宙交响</p>
+    </div>
+
+    <div class="telemetry">
+      <div class="metric">
+        <span class="metric-label">视界距离</span>
+        <span class="metric-val" id="m-dist">11.50 Rs</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">引力时间膨胀</span>
+        <span class="metric-val highlight" id="m-time">1h = 1.05 年</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">光子偏折角</span>
+        <span class="metric-val" id="m-bend">32.4°</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">实时渲染帧率</span>
+        <span class="metric-val" id="m-fps">60 FPS</span>
+      </div>
+    </div>
+
+    <div class="quote-bar">
+      <div class="quote-text" id="quote-text">不要温和地走进那个良夜，在视界边缘凝望时间的尽头。</div>
+    </div>
+
+    <div class="dock">
+      <button class="btn active" data-preset="0"><span class="dot" style="background:#ffbe73"></span>炽金卡冈图雅</button>
+      <button class="btn" data-preset="1"><span class="dot" style="background:#6ee7ff"></span>量子蓝移类星体</button>
+      <button class="btn" data-preset="2"><span class="dot" style="background:#ff5c72"></span>猩红末日吞噬</button>
+      <div class="dock-sep"></div>
+      <button class="btn active" id="btn-orbit">电影巡航</button>
+      <button class="btn pulse-btn" id="btn-pulse">⚡ 引力波脉冲</button>
+      <button class="btn" id="btn-audio">🔇 宇宙交响</button>
+      <button class="btn" id="btn-full">⛶ 全屏</button>
+      <button class="btn" id="btn-share">🔗 分享</button>
+      <button class="btn" id="btn-hud">隐藏界面</button>
+    </div>
+
+    <div class="hints">
+      <div><kbd>拖拽/单指</kbd> 环绕视界 · <kbd>滚轮/双指</kbd> 逼近奇点</div>
+      <div><kbd>Space</kbd> 引力波脉冲 · <kbd>H</kbd> 纯净全屏 · <kbd>1-3</kbd> 切换纪元</div>
+    </div>
+  </div>
+
+  <div id="restore-tip">按 H 键或双击画面恢复界面</div>
+  <div id="toast"></div>
+
+  <div id="error-overlay">
+    <div class="error-card">
+      <h2>WebGL2 渲染器初始化失败</h2>
+      <p>当前浏览器环境未能创建 WebGL2 上下文或编译着色器。</p>
+      <pre id="error-log"></pre>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const canvas = document.getElementById('gl-canvas');
+      const errorOverlay = document.getElementById('error-overlay');
+      const errorLog = document.getElementById('error-log');
+
+      function showError(msg) {
+        errorLog.textContent = msg;
+        errorOverlay.classList.add('show');
+      }
+
+      const gl = canvas.getContext('webgl2', {
+        antialias: false,
+        alpha: false,
+        depth: false,
+        stencil: false,
+        powerPreference: 'high-performance',
+        preserveDrawingBuffer: false
+      });
+
+      if (!gl) {
+        showError('未检测到 WebGL2 支持，请使用现代 Chrome / Edge / Firefox 浏览器打开。');
+        return;
+      }
+
+      // 检查半浮点渲染目标扩展以实现真正 HDR Bloom
+      const extColorFloat = gl.getExtension('EXT_color_buffer_float');
+      const extColorHalfFloat = gl.getExtension('EXT_color_buffer_half_float');
+      const extLinearFloat = gl.getExtension('OES_texture_float_linear');
+      const useHDR = Boolean(extColorFloat || extColorHalfFloat);
+
+      // 全屏三角形顶点着色器（无 VBO，零开销）
+      const VERT_SRC = `#version 300 es
+precision highp float;
+out vec2 vUv;
+void main() {
+  vec2 pos = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  vUv = pos;
+  gl_Position = vec4(pos * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+      // Pass 1：广义相对论黑洞 + 体积吸积盘 + 两极相对论喷流 + 深空星海引力透镜
+      const SCENE_FRAG_SRC = `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform vec2 uRes;
+uniform float uTime;
+uniform vec3 uCamPos;
+uniform vec3 uCamTarget;
+uniform float uFov;
+uniform float uPulse;       // 引力波脉冲强度 0..1
+uniform float uPulseWave;   // 引力波扩散半径
+uniform int uPreset;        // 0: 炽金, 1: 量子蓝, 2: 猩红
+uniform float uQuality;     // 质量档位 0.65..1.0
+
+const float PI = 3.14159265359;
+
+// 快速高质量哈希与 3D 值噪声
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float hash13(vec3 p3) {
+  p3 = fract(p3 * 0.1031);
+  p3 += dot(p3, p3.zyx + 31.32);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float noise3(vec3 x) {
+  vec3 i = floor(x);
+  vec3 f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+
+  float n000 = hash13(i + vec3(0.0, 0.0, 0.0));
+  float n100 = hash13(i + vec3(1.0, 0.0, 0.0));
+  float n010 = hash13(i + vec3(0.0, 1.0, 0.0));
+  float n110 = hash13(i + vec3(1.0, 1.0, 0.0));
+  float n001 = hash13(i + vec3(0.0, 0.0, 1.0));
+  float n101 = hash13(i + vec3(1.0, 0.0, 1.0));
+  float n011 = hash13(i + vec3(0.0, 1.0, 1.0));
+  float n111 = hash13(i + vec3(1.0, 1.0, 1.0));
+
+  float nx00 = mix(n000, n100, f.x);
+  float nx10 = mix(n010, n110, f.x);
+  float nx01 = mix(n001, n101, f.x);
+  float nx11 = mix(n011, n111, f.x);
+
+  float nxy0 = mix(nx00, nx10, f.y);
+  float nxy1 = mix(nx01, nx11, f.y);
+
+  return mix(nxy0, nxy1, f.z);
+}
+
+float fbm(vec3 p) {
+  float v = 0.0;
+  float a = 0.52;
+  mat3 rot = mat3(
+    0.80,  0.60,  0.00,
+   -0.60,  0.80,  0.00,
+    0.00,  0.00,  1.00
+  );
+  for (int i = 0; i < 4; i++) {
+    v += a * noise3(p);
+    p = rot * p * 2.07 + vec3(13.1, 7.7, 5.3);
+    a *= 0.5;
+  }
+  return v;
+}
+
+// 纪元配色调色板
+void getPalette(int preset, out vec3 hotCol, out vec3 midCol, out vec3 coolCol, out vec3 jetCol, out vec3 nebA, out vec3 nebB) {
+  if (preset == 1) {
+    // 量子蓝移类星体
+    hotCol  = vec3(0.92, 0.98, 1.00);
+    midCol  = vec3(0.28, 0.72, 1.00);
+    coolCol = vec3(0.32, 0.14, 0.78);
+    jetCol  = vec3(0.45, 0.85, 1.00);
+    nebA    = vec3(0.08, 0.18, 0.42);
+    nebB    = vec3(0.28, 0.08, 0.36);
+  } else if (preset == 2) {
+    // 猩红末日吞噬
+    hotCol  = vec3(1.00, 0.92, 0.82);
+    midCol  = vec3(1.00, 0.24, 0.14);
+    coolCol = vec3(0.42, 0.04, 0.16);
+    jetCol  = vec3(1.00, 0.38, 0.28);
+    nebA    = vec3(0.30, 0.05, 0.10);
+    nebB    = vec3(0.14, 0.06, 0.24);
+  } else {
+    // 炽金卡冈图雅（经典星际穿越色调）
+    hotCol  = vec3(1.00, 0.96, 0.88);
+    midCol  = vec3(1.00, 0.58, 0.18);
+    coolCol = vec3(0.55, 0.14, 0.04);
+    jetCol  = vec3(0.62, 0.80, 1.00);
+    nebA    = vec3(0.18, 0.12, 0.26);
+    nebB    = vec3(0.06, 0.14, 0.28);
+  }
+}
+
+// 程序化深空银河、体积星云与万千恒星（受引力透镜自然扭曲）
+vec3 sampleDeepSpace(vec3 dir, vec3 nebA, vec3 nebB) {
+  vec3 d = normalize(dir);
+  // 倾斜的银河平面
+  vec3 galAxis = normalize(vec3(0.28, 0.88, -0.38));
+  float galLat = dot(d, galAxis);
+  float galBand = exp(-galLat * galLat * 14.0);
+
+  // 多层星云
+  float n1 = fbm(d * 3.4 + vec3(1.2, -0.7, 2.5));
+  float n2 = fbm(d * 7.2 - vec3(2.8, 1.4, -1.1));
+  float dust = smoothstep(0.36, 0.72, n2);
+
+  vec3 col = vec3(0.004, 0.006, 0.012);
+  col += mix(nebA, nebB, n1) * galBand * (0.45 + 0.95 * n1) * (1.0 - 0.55 * dust);
+  col += vec3(0.12, 0.10, 0.18) * pow(max(0.0, n1 * galBand), 2.5);
+
+  // 3 层锐利恒星场（使用立方体网格投影，避免极点畸变）
+  vec3 stars = vec3(0.0);
+  float scales[3];
+  scales[0] = 95.0;
+  scales[1] = 190.0;
+  scales[2] = 360.0;
+
+  for (int layer = 0; layer < 3; layer++) {
+    vec3 p = d * scales[layer];
+    vec3 id = floor(p);
+    vec3 f = fract(p) - 0.5;
+    float rnd = hash13(id + float(layer) * 71.3);
+    if (rnd > 0.968) {
+      vec3 jitter = vec3(
+        hash13(id + 11.7) - 0.5,
+        hash13(id + 29.3) - 0.5,
+        hash13(id + 53.1) - 0.5
+      ) * 0.58;
+      float dist = length(f - jitter);
+      float size = mix(0.035, 0.11, fract(rnd * 37.0));
+      float bright = smoothstep(size, 0.0, dist);
+      bright = pow(bright, 2.2) * (0.6 + 1.8 * fract(rnd * 91.0));
+      // 恒星黑体色温
+      float temp = fract(rnd * 17.3);
+      vec3 starCol = mix(vec3(1.0, 0.76, 0.55), vec3(0.72, 0.86, 1.0), temp);
+      float twinkle = 0.85 + 0.15 * sin(uTime * (2.0 + temp * 4.0) + rnd * 100.0);
+      stars += starCol * bright * twinkle * (layer == 0 ? 1.5 : (layer == 1 ? 0.9 : 0.45));
+    }
+  }
+
+  return col + stars;
+}
+
+void main() {
+  // 桌面横屏保持 uRes.y 基准；手机竖屏自动按横向宽度缩放，避免吸积盘左右被裁切
+  float viewScale = min(uRes.y, uRes.x * 0.92);
+  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / viewScale;
+
+  // 相机基向量
+  vec3 ro = uCamPos;
+  vec3 forward = normalize(uCamTarget - ro);
+  vec3 worldUp = vec3(0.0, 1.0, 0.0);
+  // 轻微史诗倾斜角（让吸积盘呈现黄金对角线构图）
+  float roll = 0.19;
+  vec3 right0 = normalize(cross(forward, worldUp));
+  vec3 up0 = cross(right0, forward);
+  vec3 right = right0 * cos(roll) + up0 * sin(roll);
+  vec3 up = -right0 * sin(roll) + up0 * cos(roll);
+
+  vec3 rd = normalize(forward * uFov + right * uv.x + up * uv.y);
+
+  vec3 hotCol, midCol, coolCol, jetCol, nebA, nebB;
+  getPalette(uPreset, hotCol, midCol, coolCol, jetCol, nebA, nebB);
+
+  // 史瓦西黑洞参数：事件视界 Rs = 1.0，光子球 = 1.5
+  const float RS = 1.0;
+  const float DISK_IN = 2.15;
+  const float DISK_OUT = 8.6;
+
+  // 光子轨道角动量平方 h^2 = |p x d|^2（在史瓦西度规下守恒）
+  vec3 p = ro;
+  vec3 d = rd;
+  vec3 L = cross(p, d);
+  float h2 = dot(L, L);
+
+  // 蓝噪声抖动减少步进分层带
+  float jitter = hash12(gl_FragCoord.xy + fract(uTime * 13.37) * 100.0);
+
+  vec3 accum = vec3(0.0);
+  float transmittance = 1.0;
+  bool captured = false;
+  float minR = 1e6;
+
+  int maxSteps = int(mix(112.0, 164.0, uQuality));
+
+  for (int i = 0; i < 164; i++) {
+    if (i >= maxSteps) break;
+
+    float r = length(p);
+    minR = min(minR, r);
+
+    // 坠入事件视界
+    if (r < RS * 1.01) {
+      captured = true;
+      break;
+    }
+
+    // 逃逸到深空
+    if (r > 46.0 && dot(p, d) > 0.0) {
+      break;
+    }
+
+    // 平滑自适应步长：靠近黑洞与赤道盘时无缝加密采样
+    float diskProximity = abs(p.y) / max(r, 1.0);
+    float inDiskZone = smoothstep(DISK_OUT + 3.0, DISK_OUT - 1.0, r) * smoothstep(1.1, 1.8, r);
+    float dt = clamp(r * 0.052, 0.036, 0.62);
+    dt *= mix(1.0, mix(0.38, 1.0, smoothstep(0.0, 0.30, diskProximity)), inDiskZone);
+    if (i == 0) dt *= (0.4 + 0.6 * jitter);
+
+    // 广义相对论精确零测地线偏折：a = -1.5 * h^2 * p / r^5
+    float r2 = r * r;
+    float r5 = r2 * r2 * r;
+    vec3 accel = -1.5 * h2 * p / max(r5, 0.0001);
+
+    // Velocity-Verlet / 半隐式辛积分
+    vec3 dNext = normalize(d + accel * dt);
+    vec3 pNext = p + (d + dNext) * 0.5 * dt;
+
+    // 1) 光子球极细高能辉光环（靠近 r = 1.5 的掠射光子）
+    float photonShell = exp(-abs(r - 1.52) * 14.0);
+    accum += hotCol * photonShell * 0.022 * dt * transmittance * (1.0 + uPulse * 1.8);
+
+    // 2) 精细体积吸积盘采样（赤道面 y = 0 附近）
+    float rXZ = length(p.xz);
+    float diskNorm = clamp((rXZ - DISK_IN) / (DISK_OUT - DISK_IN), 0.0, 1.0);
+    float diskH = mix(0.045, 0.24, pow(diskNorm, 1.2));
+    if (rXZ > DISK_IN * 0.86 && rXZ < DISK_OUT * 1.06 && abs(p.y) < diskH * 3.2) {
+      float radMask = smoothstep(DISK_IN * 0.88, DISK_IN + 0.55, rXZ)
+                    * (1.0 - smoothstep(DISK_OUT * 0.52, DISK_OUT, rXZ));
+      float vertMask = exp(-(p.y * p.y) / (diskH * diskH * 0.62));
+
+      // 开普勒差动旋转 + 精细螺旋等离子体丝状纹理
+      float angle = atan(p.z, p.x);
+      float omega = 2.8 / pow(max(rXZ, 1.2), 1.3);
+      float rotAngle = angle + uTime * omega * 0.55 + log(rXZ) * 5.6;
+
+      vec3 samplePos = vec3(
+        cos(rotAngle) * rXZ * 0.85,
+        p.y * 4.5,
+        sin(rotAngle) * rXZ * 0.85
+      );
+
+      float turb = fbm(samplePos * 1.45 + vec3(0.0, uTime * 0.14, 0.0));
+      float fine = fbm(samplePos * 3.4 - vec3(uTime * 0.2, 0.0, 0.0));
+      // 锐利同心旋臂光带
+      float rings = 0.50 + 0.50 * sin(rXZ * 7.5 - uTime * 1.6 + turb * 5.2);
+      rings = pow(max(rings, 0.0), 1.4);
+
+      float filaments = smoothstep(0.28, 0.88, turb * 0.68 + fine * 0.45);
+      float density = radMask * vertMask * filaments * (0.45 + 0.85 * rings);
+
+      // 引力波脉冲经过吸积盘时激发超高能耀斑
+      float waveRing = exp(-pow((rXZ - uPulseWave) * 1.35, 2.0)) * uPulse;
+      density *= (1.0 + waveRing * 2.4);
+
+      if (density > 0.002) {
+        // 相对论多普勒频移（Doppler Beaming）：吸积盘切向高速运动
+        vec3 velDir = normalize(vec3(-p.z, 0.0, p.x));
+        float beta = clamp(0.52 / sqrt(max(rXZ * 0.42, 0.45)), 0.10, 0.60);
+        float doppler = dot(velDir, -d); // 朝向观察者 > 0
+        float beaming = pow(clamp(1.0 + beta * doppler, 0.28, 2.15), 2.9);
+
+        // 温度梯度（内圈极炽热蓝白/金白，外圈偏暗橙红）
+        float temp = clamp(1.0 - diskNorm, 0.0, 1.0);
+        temp = max(0.0, pow(temp, 0.82) + doppler * 0.20 + waveRing * 0.45);
+
+        vec3 diskCol = mix(coolCol, midCol, smoothstep(0.04, 0.52, temp));
+        diskCol = mix(diskCol, hotCol, smoothstep(0.54, 1.02, temp));
+        // 蓝移端微微发青白
+        diskCol += vec3(0.20, 0.34, 0.52) * max(0.0, doppler) * temp * 0.72;
+
+        float emissive = density * beaming * (1.75 + 3.2 * pow(max(temp, 0.0), 2.2));
+        accum += diskCol * emissive * dt * 1.65 * transmittance;
+        transmittance *= exp(-density * dt * 1.15);
+        if (transmittance < 0.012) break;
+      }
+    }
+
+    // 3) 相对论两极高能喷流（Relativistic Jets）
+    float absY = abs(p.y);
+    if (absY > 1.2 && absY < 28.0) {
+      float jetRadius = 0.18 + pow(absY * 0.14, 1.32);
+      if (rXZ < jetRadius * 2.4) {
+        float core = exp(-(rXZ * rXZ) / (jetRadius * jetRadius * 0.48));
+        float yFade = smoothstep(1.2, 2.8, absY) * exp(-absY * 0.075);
+        float helix = 0.52 + 0.48 * sin(absY * 2.6 - uTime * 5.6 + atan(p.z, p.x) * 2.0);
+        float jetNoise = noise3(vec3(p.x * 1.6, p.y * 0.5 - sign(p.y) * uTime * 2.8, p.z * 1.6));
+        float jetInt = core * yFade * (0.45 + 0.55 * helix) * (0.55 + 0.65 * jetNoise);
+        jetInt *= (0.72 + uPulse * 2.4);
+        accum += mix(jetCol, hotCol, core * 0.62) * jetInt * dt * 0.44 * transmittance;
+      }
+    }
+
+    // 4) 引力波空间球面涟漪（脉冲触发时可见的时空涟漪微光）
+    if (uPulse > 0.01) {
+      float shell = exp(-pow((r - uPulseWave) * 2.2, 2.0));
+      accum += mix(midCol, hotCol, 0.5) * shell * uPulse * 0.045 * dt * transmittance;
+    }
+
+    p = pNext;
+    d = dNext;
+  }
+
+  // 未被黑洞吞噬的光线采样被弯曲后的深空背景
+  if (!captured && transmittance > 0.01) {
+    vec3 bg = sampleDeepSpace(d, nebA, nebB);
+    // 爱因斯坦环边缘背景星光放大增亮
+    float lensBoost = 1.0 + 0.9 * exp(-max(minR - 1.5, 0.0) * 1.8);
+    accum += bg * lensBoost * transmittance;
+  }
+
+  // 黑洞阴影极微弱的量子霍金边缘对比强化
+  if (captured) {
+    accum *= 0.98;
+  }
+
+  // 如果非 HDR 缓冲，使用软压缩保存高光动态范围
+  fragColor = vec4(max(accum, 0.0), 1.0);
+}
+`;
+
+      // Pass 2：电影级宽银幕辉光 (Bloom + Anamorphic Lens Flare) + 色散 + ACES Filmic 色调映射
+      const POST_FRAG_SRC = `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform sampler2D uScene;
+uniform vec2 uRes;
+uniform float uTime;
+uniform float uPulse;
+uniform int uPreset;
+
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+// ACES Filmic 电影级色调映射
+vec3 acesFilm(vec3 x) {
+  float a = 2.51;
+  float b = 0.03;
+  float c = 2.43;
+  float d = 0.59;
+  float e = 0.14;
+  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}
+
+void main() {
+  vec2 texel = 1.0 / uRes;
+  vec2 centered = vUv - 0.5;
+  float dist = length(centered);
+
+  // 轻微镜头径向色散（脉冲时增强）
+  float ca = (0.0014 + uPulse * 0.0045) * dist * dist;
+  vec2 dir = centered * ca;
+  vec3 baseCol;
+  baseCol.r = texture(uScene, vUv + dir).r;
+  baseCol.g = texture(uScene, vUv).g;
+  baseCol.b = texture(uScene, vUv - dir).b;
+
+  // 1) 多尺度软辉光 Bloom（13 采样径向星形核）
+  vec3 bloom = vec3(0.0);
+  float wSum = 0.0;
+  for (int i = 1; i <= 4; i++) {
+    float fi = float(i);
+    float rad = fi * 3.8;
+    float w = 1.0 / (fi * 1.15);
+    vec2 o1 = vec2(rad, 0.0) * texel;
+    vec2 o2 = vec2(0.0, rad) * texel;
+    vec2 o3 = vec2(rad, rad) * 0.707 * texel;
+    vec2 o4 = vec2(rad, -rad) * 0.707 * texel;
+
+    vec3 s = texture(uScene, vUv + o1).rgb
+           + texture(uScene, vUv - o1).rgb
+           + texture(uScene, vUv + o2).rgb
+           + texture(uScene, vUv - o2).rgb
+           + texture(uScene, vUv + o3).rgb
+           + texture(uScene, vUv - o3).rgb
+           + texture(uScene, vUv + o4).rgb
+           + texture(uScene, vUv - o4).rgb;
+
+    // 仅提取高能亮部
+    vec3 bright = max(s * 0.125 - vec3(0.55), 0.0);
+    bloom += bright * w;
+    wSum += w;
+  }
+  bloom /= wSum;
+
+  // 2) 电影变形宽银幕水平眩光（Anamorphic Lens Flare）
+  vec3 flare = vec3(0.0);
+  for (int i = -6; i <= 6; i++) {
+    if (i == 0) continue;
+    float fi = float(i);
+    vec2 offset = vec2(fi * 14.0 * texel.x, 0.0);
+    vec3 s = texture(uScene, clamp(vUv + offset, 0.0, 1.0)).rgb;
+    float w = exp(-abs(fi) * 0.34);
+    flare += max(s - vec3(0.95), 0.0) * w;
+  }
+  vec3 flareTint = (uPreset == 1) ? vec3(0.55, 0.85, 1.2) :
+                   (uPreset == 2) ? vec3(1.15, 0.45, 0.55) :
+                                    vec3(0.75, 0.88, 1.15);
+  flare *= flareTint * 0.065;
+
+  vec3 hdr = baseCol + bloom * (0.72 + uPulse * 0.45) + flare * (1.0 + uPulse * 1.4);
+
+  // 曝光与 ACES 电影色调映射
+  hdr *= (1.08 + uPulse * 0.22);
+  vec3 col = acesFilm(hdr);
+
+  // 细腻的电影暗角
+  float vignette = 1.0 - smoothstep(0.42, 1.15, dist * 1.28);
+  col *= mix(0.68, 1.0, vignette);
+
+  // Gamma 校正
+  col = pow(col, vec3(1.0 / 2.2));
+
+  // 极轻微的 35mm 胶片颗粒，消除暗部色带
+  float grain = (hash12(gl_FragCoord.xy + fract(uTime) * 37.0) - 0.5) * 0.016;
+  col = clamp(col + grain, 0.0, 1.0);
+
+  fragColor = vec4(col, 1.0);
+}
+`;
+
+      function compileShader(type, src) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, src);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          const info = gl.getShaderInfoLog(shader);
+          gl.deleteShader(shader);
+          throw new Error((type === gl.VERTEX_SHADER ? 'Vertex' : 'Fragment') + ' Shader 编译错误:\n' + info);
+        }
+        return shader;
+      }
+
+      function createProgram(vSrc, fSrc) {
+        const vs = compileShader(gl.VERTEX_SHADER, vSrc);
+        const fs = compileShader(gl.FRAGMENT_SHADER, fSrc);
+        const prog = gl.createProgram();
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          const info = gl.getProgramInfoLog(prog);
+          throw new Error('Program 链接错误:\n' + info);
+        }
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+        return prog;
+      }
+
+      let sceneProg, postProg;
+      try {
+        sceneProg = createProgram(VERT_SRC, SCENE_FRAG_SRC);
+        postProg = createProgram(VERT_SRC, POST_FRAG_SRC);
+      } catch (err) {
+        showError(err.message);
+        return;
+      }
+
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+
+      // Uniform 位置缓存
+      const uScene = {
+        res: gl.getUniformLocation(sceneProg, 'uRes'),
+        time: gl.getUniformLocation(sceneProg, 'uTime'),
+        camPos: gl.getUniformLocation(sceneProg, 'uCamPos'),
+        camTarget: gl.getUniformLocation(sceneProg, 'uCamTarget'),
+        fov: gl.getUniformLocation(sceneProg, 'uFov'),
+        pulse: gl.getUniformLocation(sceneProg, 'uPulse'),
+        pulseWave: gl.getUniformLocation(sceneProg, 'uPulseWave'),
+        preset: gl.getUniformLocation(sceneProg, 'uPreset'),
+        quality: gl.getUniformLocation(sceneProg, 'uQuality')
+      };
+
+      const uPost = {
+        scene: gl.getUniformLocation(postProg, 'uScene'),
+        res: gl.getUniformLocation(postProg, 'uRes'),
+        time: gl.getUniformLocation(postProg, 'uTime'),
+        pulse: gl.getUniformLocation(postProg, 'uPulse'),
+        preset: gl.getUniformLocation(postProg, 'uPreset')
+      };
+
+      // 离屏 FBO（动态分辨率缩放以保证桌面与手机端皆流畅）
+      const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      let fbo = null;
+      let sceneTex = null;
+      let renderW = 0;
+      let renderH = 0;
+      let renderScale = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5) * (isMobile ? 0.62 : 0.78);
+
+      function setupFBO(w, h) {
+        if (fbo) gl.deleteFramebuffer(fbo);
+        if (sceneTex) gl.deleteTexture(sceneTex);
+
+        renderW = Math.max(2, Math.floor(w * renderScale));
+        renderH = Math.max(2, Math.floor(h * renderScale));
+
+        sceneTex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+        const internalFormat = useHDR ? gl.RGBA16F : gl.RGBA8;
+        const type = useHDR ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
+        gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, renderW, renderH, 0, gl.RGBA, type, null);
+        const filter = (useHDR && !extLinearFloat) ? gl.LINEAR : gl.LINEAR;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+        fbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTex, 0);
+
+        // 若某些驱动不支持 RGBA16F FBO，自动回退到 RGBA8
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+          gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, renderW, renderH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      }
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(window.innerWidth * dpr);
+        canvas.height = Math.floor(window.innerHeight * dpr);
+        setupFBO(window.innerWidth, window.innerHeight);
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      // ================== 相机与交互控制 ==================
+      const state = {
+        yaw: 0.35,
+        pitch: 0.18,
+        dist: 17.5,
+        targetYaw: 0.35,
+        targetPitch: 0.18,
+        targetDist: 17.5,
+        autoOrbit: true,
+        preset: 0,
+        pulse: 0,
+        pulseWave: 0,
+        dragging: false,
+        lastX: 0,
+        lastY: 0,
+        hudVisible: true,
+        quality: isMobile ? 0.72 : 0.94
+      };
+
+      const toastEl = document.getElementById('toast');
+      let toastTimer = null;
+      function showToast(text) {
+        toastEl.textContent = text;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+      }
+
+      const accentColors = ['#f5b971', '#6ee7ff', '#ff5c72'];
+      function applyPresetTheme(idx) {
+        state.preset = idx;
+        document.documentElement.style.setProperty('--accent', accentColors[idx]);
+        document.querySelectorAll('[data-preset]').forEach(btn => {
+          btn.classList.toggle('active', Number(btn.dataset.preset) === idx);
+        });
+      }
+
+      // 支持鼠标拖拽 + 移动端单指环绕 / 双指捏合缩放
+      const pointers = new Map();
+      let lastPinchDist = 0;
+      let lastTapTime = 0;
+
+      function getPinchDist() {
+        const pts = Array.from(pointers.values());
+        if (pts.length < 2) return 0;
+        const dx = pts[0].x - pts[1].x;
+        const dy = pts[0].y - pts[1].y;
+        return Math.hypot(dx, dy);
+      }
+
+      canvas.addEventListener('pointerdown', e => {
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        state.dragging = true;
+        state.lastX = e.clientX;
+        state.lastY = e.clientY;
+        if (pointers.size === 2) {
+          lastPinchDist = getPinchDist();
+        }
+        try { canvas.setPointerCapture(e.pointerId); } catch {}
+
+        // 隐藏界面状态下双击恢复 HUD
+        if (!state.hudVisible && pointers.size === 1) {
+          const now = performance.now();
+          if (now - lastTapTime < 340) {
+            toggleHud();
+            lastTapTime = 0;
+          } else {
+            lastTapTime = now;
+          }
+        }
+      });
+
+      canvas.addEventListener('pointermove', e => {
+        if (!pointers.has(e.pointerId)) return;
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (pointers.size >= 2) {
+          const curDist = getPinchDist();
+          if (lastPinchDist > 1 && curDist > 1) {
+            const ratio = lastPinchDist / curDist;
+            state.targetDist = Math.max(5.5, Math.min(32.0, state.targetDist * ratio));
+          }
+          lastPinchDist = curDist;
+          return;
+        }
+
+        if (!state.dragging) return;
+        const dx = e.clientX - state.lastX;
+        const dy = e.clientY - state.lastY;
+        state.lastX = e.clientX;
+        state.lastY = e.clientY;
+        state.targetYaw -= dx * 0.0055;
+        state.targetPitch = Math.max(-1.15, Math.min(1.15, state.targetPitch + dy * 0.0045));
+      });
+
+      function endPointer(e) {
+        pointers.delete(e.pointerId);
+        if (pointers.size < 2) lastPinchDist = 0;
+        if (pointers.size === 1) {
+          const remain = pointers.values().next().value;
+          state.lastX = remain.x;
+          state.lastY = remain.y;
+        }
+        if (pointers.size === 0) state.dragging = false;
+        try { canvas.releasePointerCapture(e.pointerId); } catch {}
+      }
+      canvas.addEventListener('pointerup', endPointer);
+      canvas.addEventListener('pointercancel', endPointer);
+
+      canvas.addEventListener('wheel', e => {
+        e.preventDefault();
+        state.targetDist = Math.max(5.5, Math.min(32.0, state.targetDist * (1 + e.deltaY * 0.0009)));
+      }, { passive: false });
+
+      // ================== 纯代码宇宙交响合成器（Web Audio API） ==================
+      let audioCtx = null;
+      let audioRunning = false;
+      let masterGain = null;
+
+      function createReverbImpulse(ctx, seconds = 4.5, decay = 2.8) {
+        const rate = ctx.sampleRate;
+        const len = Math.floor(rate * seconds);
+        const buf = ctx.createBuffer(2, len, rate);
+        for (let ch = 0; ch < 2; ch++) {
+          const data = buf.getChannelData(ch);
+          for (let i = 0; i < len; i++) {
+            const env = Math.pow(1 - i / len, decay);
+            data[i] = (Math.random() * 2 - 1) * env;
+          }
+        }
+        return buf;
+      }
+
+      function toggleAudio() {
+        const btn = document.getElementById('btn-audio');
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new Ctx();
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = 0.0001;
+
+          const convolver = audioCtx.createConvolver();
+          convolver.buffer = createReverbImpulse(audioCtx, 5.0, 2.5);
+
+          const lp = audioCtx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.value = 620;
+          lp.Q.value = 1.2;
+
+          // 汉斯·季默风 D 小调深空管风琴和弦 + 次低音 Drone
+          const freqs = [36.71, 73.42, 110.0, 146.83, 220.0, 261.63, 329.63];
+          freqs.forEach((f, idx) => {
+            const osc = audioCtx.createOscillator();
+            osc.type = idx < 2 ? 'sine' : (idx % 2 === 0 ? 'sawtooth' : 'triangle');
+            osc.frequency.value = f;
+
+            // 极慢的呼吸式失谐 LFO
+            const lfo = audioCtx.createOscillator();
+            const lfoGain = audioCtx.createGain();
+            lfo.frequency.value = 0.05 + idx * 0.017;
+            lfoGain.gain.value = idx < 2 ? 0.25 : 0.9;
+            lfo.connect(lfoGain).connect(osc.detune);
+            lfo.start();
+
+            const g = audioCtx.createGain();
+            g.gain.value = idx === 0 ? 0.34 : (idx === 1 ? 0.22 : 0.045);
+            osc.connect(g).connect(lp);
+            osc.start();
+          });
+
+          // 宇宙吸积盘轰鸣粉红噪底
+          const noiseLen = audioCtx.sampleRate * 3;
+          const noiseBuf = audioCtx.createBuffer(1, noiseLen, audioCtx.sampleRate);
+          const nData = noiseBuf.getChannelData(0);
+          let b0 = 0, b1 = 0, b2 = 0;
+          for (let i = 0; i < noiseLen; i++) {
+            const w = Math.random() * 2 - 1;
+            b0 = 0.997 * b0 + w * 0.029;
+            b1 = 0.985 * b1 + w * 0.032;
+            b2 = 0.950 * b2 + w * 0.048;
+            nData[i] = (b0 + b1 + b2) * 0.12;
+          }
+          const noiseSrc = audioCtx.createBufferSource();
+          noiseSrc.buffer = noiseBuf;
+          noiseSrc.loop = true;
+          const nFilter = audioCtx.createBiquadFilter();
+          nFilter.type = 'bandpass';
+          nFilter.frequency.value = 140;
+          nFilter.Q.value = 0.7;
+          const nGain = audioCtx.createGain();
+          nGain.gain.value = 0.22;
+          noiseSrc.connect(nFilter).connect(nGain).connect(lp);
+          noiseSrc.start();
+
+          lp.connect(convolver).connect(masterGain);
+          lp.connect(masterGain);
+          masterGain.connect(audioCtx.destination);
+        }
+
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        audioRunning = !audioRunning;
+        const now = audioCtx.currentTime;
+        masterGain.gain.cancelScheduledValues(now);
+        masterGain.gain.setTargetAtTime(audioRunning ? 0.42 : 0.0001, now, 0.6);
+        btn.classList.toggle('active', audioRunning);
+        btn.textContent = audioRunning ? '🔊 交响运行中' : '🔇 宇宙交响';
+      }
+
+      function playPulseBoom() {
+        if (!audioCtx || !audioRunning) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(115, now);
+        osc.frequency.exponentialRampToValueAtTime(28, now + 1.8);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.55, now + 0.06);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 2.2);
+        osc.connect(g).connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 2.3);
+      }
+
+      function triggerPulse() {
+        state.pulse = 1.0;
+        state.pulseWave = 1.4;
+        playPulseBoom();
+      }
+
+      // ================== UI 按钮与快捷键 ==================
+      document.querySelectorAll('[data-preset]').forEach(btn => {
+        btn.addEventListener('click', () => applyPresetTheme(Number(btn.dataset.preset)));
+      });
+
+      const btnOrbit = document.getElementById('btn-orbit');
+      btnOrbit.addEventListener('click', () => {
+        state.autoOrbit = !state.autoOrbit;
+        btnOrbit.classList.toggle('active', state.autoOrbit);
+      });
+
+      document.getElementById('btn-pulse').addEventListener('click', triggerPulse);
+      document.getElementById('btn-audio').addEventListener('click', toggleAudio);
+
+      // 全屏沉浸切换
+      const btnFull = document.getElementById('btn-full');
+      btnFull.addEventListener('click', async () => {
+        try {
+          if (!document.fullscreenElement) {
+            await document.documentElement.requestFullscreen();
+          } else {
+            await document.exitFullscreen();
+          }
+        } catch {
+          showToast('当前浏览器不支持一键全屏');
+        }
+      });
+      document.addEventListener('fullscreenchange', () => {
+        const isFull = Boolean(document.fullscreenElement);
+        btnFull.classList.toggle('active', isFull);
+        btnFull.textContent = isFull ? '✕ 退出全屏' : '⛶ 全屏';
+      });
+
+      // 一键分享（移动端优先调用原生分享，桌面端复制链接）
+      document.getElementById('btn-share').addEventListener('click', async () => {
+        const url = window.location.href;
+        if (navigator.share && isMobile) {
+          try {
+            await navigator.share({
+              title: '视界奇点 · 卡冈图雅与星海创世',
+              text: '100% 纯代码实时渲染的广义相对论黑洞奇观，点开即可旋转视角与释放引力波！',
+              url
+            });
+            return;
+          } catch {}
+        }
+        try {
+          await navigator.clipboard.writeText(url);
+          showToast('链接已复制，可以直接发给好友欣赏 ✨');
+        } catch {
+          showToast('请直接复制浏览器地址栏链接分享给好友');
+        }
+      });
+
+      const hud = document.getElementById('hud');
+      const restoreTip = document.getElementById('restore-tip');
+      function toggleHud() {
+        state.hudVisible = !state.hudVisible;
+        hud.classList.toggle('hidden', !state.hudVisible);
+        restoreTip.classList.toggle('show', !state.hudVisible);
+      }
+      document.getElementById('btn-hud').addEventListener('click', toggleHud);
+
+      window.addEventListener('keydown', e => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          triggerPulse();
+        } else if (e.key === 'h' || e.key === 'H') {
+          toggleHud();
+        } else if (e.key === '1') {
+          applyPresetTheme(0);
+        } else if (e.key === '2') {
+          applyPresetTheme(1);
+        } else if (e.key === '3') {
+          applyPresetTheme(2);
+        }
+      });
+
+      // 诗意旁白轮换
+      const quotes = [
+        '不要温和地走进那个良夜，在视界边缘凝望时间的尽头。',
+        '光线在史瓦西度规下弯曲成环，把宇宙的背面折叠进你的瞳孔。',
+        '当引力超越光速，星辰的遗骸化作永恒燃烧的金色圣环。',
+        '在这里，一小时流逝如群星兴衰，万籁俱寂却又轰鸣如创世。'
+      ];
+      let quoteIdx = 0;
+      const quoteEl = document.getElementById('quote-text');
+      setInterval(() => {
+        quoteEl.classList.add('fade');
+        setTimeout(() => {
+          quoteIdx = (quoteIdx + 1) % quotes.length;
+          quoteEl.textContent = quotes[quoteIdx];
+          quoteEl.classList.remove('fade');
+        }, 1100);
+      }, 9500);
+
+      // 遥测 DOM
+      const elDist = document.getElementById('m-dist');
+      const elTime = document.getElementById('m-time');
+      const elBend = document.getElementById('m-bend');
+      const elFps = document.getElementById('m-fps');
+
+      // ================== 主渲染循环 ==================
+      let startTime = performance.now();
+      let lastFrame = startTime;
+      let fpsFrames = 0;
+      let fpsTimer = startTime;
+
+      function render(now) {
+        requestAnimationFrame(render);
+
+        const dt = Math.min(0.05, (now - lastFrame) * 0.001);
+        lastFrame = now;
+        const t = (now - startTime) * 0.001;
+
+        // 电影级自动巡航运镜
+        if (state.autoOrbit && !state.dragging) {
+          state.targetYaw += dt * 0.095;
+          state.targetPitch = 0.13 + Math.sin(t * 0.16) * 0.24;
+        }
+
+        // 平滑阻尼插值
+        const damp = 1.0 - Math.exp(-dt * 5.5);
+        state.yaw += (state.targetYaw - state.yaw) * damp;
+        state.pitch += (state.targetPitch - state.pitch) * damp;
+        state.dist += (state.targetDist - state.dist) * damp;
+
+        // 引力波脉冲演化
+        if (state.pulse > 0.001) {
+          state.pulse = Math.max(0, state.pulse - dt * 0.52);
+          state.pulseWave += dt * 7.8;
+        }
+
+        // 计算相机坐标
+        const cp = Math.cos(state.pitch);
+        const sp = Math.sin(state.pitch);
+        const camX = Math.sin(state.yaw) * cp * state.dist;
+        const camY = sp * state.dist;
+        const camZ = Math.cos(state.yaw) * cp * state.dist;
+
+        // Pass 1：离屏渲染相对论黑洞场景
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.viewport(0, 0, renderW, renderH);
+        gl.useProgram(sceneProg);
+        gl.uniform2f(uScene.res, renderW, renderH);
+        gl.uniform1f(uScene.time, t);
+        gl.uniform3f(uScene.camPos, camX, camY, camZ);
+        gl.uniform3f(uScene.camTarget, 0.0, 0.0, 0.0);
+        gl.uniform1f(uScene.fov, 1.05 - state.pulse * 0.06);
+        gl.uniform1f(uScene.pulse, state.pulse);
+        gl.uniform1f(uScene.pulseWave, state.pulseWave);
+        gl.uniform1i(uScene.preset, state.preset);
+        gl.uniform1f(uScene.quality, state.quality);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        // Pass 2：电影级辉光 + 变形眩光 + ACES 色调映射上屏
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.useProgram(postProg);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+        gl.uniform1i(uPost.scene, 0);
+        gl.uniform2f(uPost.res, renderW, renderH);
+        gl.uniform1f(uPost.time, t);
+        gl.uniform1f(uPost.pulse, state.pulse);
+        gl.uniform1i(uPost.preset, state.preset);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        // 遥测与帧率统计
+        fpsFrames++;
+        if (now - fpsTimer >= 450) {
+          const fps = Math.round((fpsFrames * 1000) / (now - fpsTimer));
+          elFps.textContent = fps + ' FPS';
+          elDist.textContent = state.dist.toFixed(2) + ' Rs';
+          const dilation = 1.0 / Math.sqrt(Math.max(0.02, 1.0 - 1.0 / state.dist));
+          const yearsPerHour = Math.pow(dilation, 4.2);
+          elTime.textContent = '1h = ' + yearsPerHour.toFixed(2) + ' 年';
+          const bendDeg = Math.min(180, (2.0 / state.dist) * (180 / Math.PI) * 2.1);
+          elBend.textContent = bendDeg.toFixed(1) + '°';
+          fpsFrames = 0;
+          fpsTimer = now;
+        }
+      }
+
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
